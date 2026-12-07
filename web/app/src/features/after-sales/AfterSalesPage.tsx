@@ -46,7 +46,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { accountSerialSearchTerms, formatAccountLabel, formatAccountName } from "@/lib/account-display"
+import { accountSerialSearchTerms, formatAccountLabel } from "@/lib/account-display"
 import {
   Select,
   SelectContent,
@@ -292,12 +292,28 @@ function ReassignCaseDialog({
   const { t } = useTranslation()
   const optionsQuery = useAccountOptions(0, view !== null)
   const options = React.useMemo(
-    () => (optionsQuery.data ?? []).filter((option) => (option.seats ?? []).length > 0),
+    () => (optionsQuery.data ?? [])
+      .filter((option) => (option.seats ?? []).length > 0)
+      .sort((left, right) => left.display_serial - right.display_serial || left.id - right.id),
     [optionsQuery.data],
   )
+  const [accountSearch, setAccountSearch] = React.useState("")
   const [accountID, setAccountID] = React.useState("")
   const [seatID, setSeatID] = React.useState("")
+  const visibleOptions = React.useMemo(() => {
+    const needle = accountSearch.trim().toLowerCase()
+    if (!needle) return options
+    return options.filter((option) => [
+      ...accountSerialSearchTerms(option.display_serial),
+      option.display_email,
+      option.email,
+      option.name,
+      option.space_name,
+      option.remark,
+    ].some((field) => (field ?? "").toLowerCase().includes(needle)))
+  }, [accountSearch, options])
   const selectedAccount = options.find((option) => String(option.id) === accountID)
+  const selectedSeat = selectedAccount?.seats?.find((seat) => String(seat.id) === seatID)
   const mutation = useAppMutation(
     (input: { id: number; accountId: number; seatId: number }) =>
       reassignAfterSalesCase(input.id, input.accountId, input.seatId),
@@ -306,40 +322,68 @@ function ReassignCaseDialog({
 
   return (
     <Dialog open={view !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-lg sm:p-0">
+        <DialogHeader className="border-b px-5 py-5 pr-12 sm:px-6">
           <DialogTitle>{t("afterSales.reassignTitle")}</DialogTitle>
           <DialogDescription>
             {t("afterSales.reassignDesc", { email: view?.case.customer_email || "-" })}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 py-1">
+        <div className="grid min-h-0 min-w-0 content-start gap-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
           <div className="grid gap-2">
-            <Label>{t("afterSales.replacementAccount")}</Label>
+            <Label htmlFor="after-sales-account-search">{t("afterSales.replacementAccount")}</Label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="after-sales-account-search"
+                className="pl-9"
+                value={accountSearch}
+                disabled={mutation.isPending}
+                placeholder={t("afterSales.replacementAccountSearch")}
+                onChange={(event) => setAccountSearch(event.target.value)}
+              />
+            </div>
             <Select
               value={accountID}
+              disabled={optionsQuery.isPending || optionsQuery.isError || visibleOptions.length === 0 || mutation.isPending}
               onValueChange={(value) => {
                 setAccountID(value)
                 const account = options.find((option) => String(option.id) === value)
                 setSeatID(String(account?.seats?.[0]?.id ?? ""))
               }}
             >
-              <SelectTrigger>
-                <SelectValue placeholder={t("afterSales.replacementAccountPlaceholder")} />
+              <SelectTrigger
+                className="min-w-0 overflow-hidden [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1"
+                aria-label={t("afterSales.replacementAccount")}
+              >
+                <SelectValue placeholder={t("afterSales.replacementAccountPlaceholder")}>
+                  {selectedAccount ? (
+                    <span className="truncate" title={formatAccountLabel(selectedAccount.display_serial, selectedAccount.display_email || selectedAccount.email || selectedAccount.name, "-", selectedAccount.space_role)}>
+                      {formatAccountLabel(selectedAccount.display_serial, selectedAccount.display_email || selectedAccount.email || selectedAccount.name, "-", selectedAccount.space_role)} · {selectedAccount.space_name || t("afterSales.spaceUnnamed")}
+                    </span>
+                  ) : null}
+                </SelectValue>
               </SelectTrigger>
-              <SelectContent>
-                {options.map((option) => (
-                  <SelectItem key={option.id} value={String(option.id)}>
-                    {formatAccountName(option.display_email || option.email || option.name, option.space_role)} · {option.space_name || t("afterSales.spaceUnnamed")}
+              <SelectContent className="max-h-[min(16rem,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-3rem)]">
+                {visibleOptions.map((option) => (
+                  <SelectItem key={option.id} value={String(option.id)} textValue={formatAccountLabel(option.display_serial, option.display_email || option.email || option.name, "-", option.space_role)}>
+                    <span className="grid min-w-0 gap-1 py-0.5">
+                      <span className="break-all font-medium">
+                        {formatAccountLabel(option.display_serial, option.display_email || option.email || option.name, "-", option.space_role)}
+                      </span>
+                      <span className="break-all text-xs text-muted-foreground">
+                        {option.space_name || t("afterSales.spaceUnnamed")} · {t("afterSales.freeSeats", { count: option.seats?.length ?? 0 })}
+                      </span>
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
           <div className="grid gap-2">
-            <Label>{t("afterSales.replacementSeat")}</Label>
-            <Select value={seatID} disabled={!selectedAccount} onValueChange={setSeatID}>
-              <SelectTrigger>
+            <Label htmlFor="after-sales-replacement-seat">{t("afterSales.replacementSeat")}</Label>
+            <Select value={seatID} disabled={!selectedAccount || mutation.isPending} onValueChange={setSeatID}>
+              <SelectTrigger id="after-sales-replacement-seat">
                 <SelectValue placeholder={t("afterSales.replacementSeatPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
@@ -349,17 +393,26 @@ function ReassignCaseDialog({
               </SelectContent>
             </Select>
           </div>
-          {optionsQuery.isSuccess && options.length === 0 ? (
+          {optionsQuery.isPending ? (
+            <p className="text-sm text-muted-foreground" role="status">{t("common.loading")}</p>
+          ) : optionsQuery.isError ? (
+            <div className="flex items-center justify-between gap-2 text-sm text-destructive" role="alert">
+              <span>{t("common.loadFailed")}</span>
+              <Button variant="outline" size="sm" onClick={() => optionsQuery.refetch()}>{t("common.retry")}</Button>
+            </div>
+          ) : options.length === 0 ? (
             <p className="text-sm text-destructive">{t("afterSales.noReplacementSeat")}</p>
+          ) : visibleOptions.length === 0 ? (
+            <p className="text-sm text-muted-foreground" role="status">{t("afterSales.noMatchingAccount")}</p>
           ) : null}
           <p className="text-xs leading-5 text-muted-foreground">{t("afterSales.reassignHint")}</p>
         </div>
-        <DialogFooter>
+        <DialogFooter className="border-t px-5 py-4 sm:px-6">
           <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
           <Button
-            disabled={mutation.isPending || !view || !accountID || !seatID}
+            disabled={mutation.isPending || !view || !selectedAccount || !selectedSeat || optionsQuery.isError}
             onClick={() => {
               if (!view) return
               mutation.mutate({ id: view.case.id, accountId: Number(accountID), seatId: Number(seatID) })
@@ -446,6 +499,7 @@ export function AfterSalesPage() {
   const [filter, setFilter] = React.useState<AfterSalesFilter>("all")
   const [businessFilter, setBusinessFilter] = React.useState<AfterSalesBusinessFilter>("all")
   const [page, setPage] = React.useState(1)
+  const tableRef = React.useRef<HTMLDivElement>(null)
   const [editTarget, setEditTarget] = React.useState<AfterSalesCaseView | null>(null)
   const [reassignTarget, setReassignTarget] = React.useState<AfterSalesCaseView | null>(null)
   const [refundTarget, setRefundTarget] = React.useState<AfterSalesCaseView | null>(null)
@@ -501,6 +555,10 @@ export function AfterSalesPage() {
   const pagedCases = filteredCases.slice(start, start + CASES_PER_PAGE)
   const summary = query.data?.summary
 
+  React.useEffect(() => {
+    tableRef.current?.querySelector('[data-slot="table-container"]')?.scrollTo({ top: 0 })
+  }, [safePage, accountFilter, caseFilter, search, filter, businessFilter])
+
   const openStatDetail = (key: "affected" | "pending" | "reassigned" | "refunded") => {
     const source = key === "affected"
       ? summaryCases
@@ -529,8 +587,9 @@ export function AfterSalesPage() {
   }
 
   return (
-    <div className="flex flex-col xl:h-[calc(100dvh-7rem)] xl:min-h-0 xl:overflow-hidden">
+    <div className="flex flex-col xl:h-[calc(100dvh-7rem)] xl:min-h-[36rem] xl:overflow-hidden">
       <PageHeader
+        className="shrink-0"
         title={t("afterSales.title")}
         actions={
           accountFilter > 0 || caseFilter > 0 ? (
@@ -550,7 +609,7 @@ export function AfterSalesPage() {
       {query.isPending ? (
         <Skeleton className="h-28 rounded-lg" />
       ) : (
-        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mb-5 grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
           {[
             {
               key: "affected" as const,
@@ -613,7 +672,7 @@ export function AfterSalesPage() {
         </div>
       )}
 
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+      <div className="mb-4 flex shrink-0 flex-col gap-2 sm:flex-row">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -724,8 +783,8 @@ export function AfterSalesPage() {
             ))}
           </div>
 
-          <Card className="hidden min-h-0 flex-1 gap-0 overflow-auto p-0 md:flex">
-            <Table>
+          <Card ref={tableRef} className="after-sales-table hidden min-h-0 flex-1 gap-0 overflow-hidden p-0 md:flex">
+            <Table className="min-w-[1040px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("afterSales.customer")}</TableHead>
@@ -767,13 +826,16 @@ export function AfterSalesPage() {
             </Table>
           </Card>
 
-          <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
-            <span>{t("afterSales.pageStatus", { page: safePage, pages: pageCount })}</span>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1" role="status">
+              <span>{t("afterSales.pageStatus", { page: safePage, pageCount })}</span>
+              <span>{t("afterSales.resultCount", { start: start + 1, end: start + pagedCases.length, total: filteredCases.length })}</span>
+            </div>
             <div className="flex items-center gap-1.5">
-              <Button variant="outline" size="icon-sm" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>
+              <Button variant="outline" size="icon-sm" aria-label={t("statDetails.prevPage")} disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>
                 <ChevronLeft />
               </Button>
-              <Button variant="outline" size="icon-sm" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>
+              <Button variant="outline" size="icon-sm" aria-label={t("statDetails.nextPage")} disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>
                 <ChevronRight />
               </Button>
             </div>

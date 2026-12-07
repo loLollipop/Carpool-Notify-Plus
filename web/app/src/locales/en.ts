@@ -1504,6 +1504,9 @@ export default {
       noRefundRequired: "No refund",
       replacementAccount: "New owner workspace",
       replacementAccountPlaceholder: "Select an account with free seats",
+      replacementAccountSearch: "Search account number, email, workspace, or note…",
+      noMatchingAccount: "No accounts match. Try another search.",
+      freeSeats: "{{count}} free seats",
       replacementSeat: "New seat",
       replacementSeatPlaceholder: "Select a free seat",
       spaceUnnamed: "Unnamed workspace",
@@ -1532,6 +1535,7 @@ export default {
       empty: "No after-sales cases",
       emptyHint: "New account bans and customer cancellations will appear here automatically.",
       pageStatus: "Page {{page}} / {{pageCount}}",
+      resultCount: "{{start}}–{{end}} of {{total}} records",
     },
     bills: {
       promotion: {

@@ -1501,6 +1501,9 @@ export default {
       noRefundRequired: "无需退款",
       replacementAccount: "新母号空间",
       replacementAccountPlaceholder: "选择有空闲车位的母号",
+      replacementAccountSearch: "搜索账号序号 / 邮箱 / 空间 / 备注…",
+      noMatchingAccount: "没有匹配的账号，请调整搜索条件。",
+      freeSeats: "空闲 {{count}} 个车位",
       replacementSeat: "新车位",
       replacementSeatPlaceholder: "选择空闲车位",
       spaceUnnamed: "未命名空间",
@@ -1530,6 +1533,7 @@ export default {
       empty: "暂无售后记录",
       emptyHint: "母号封禁或客户退订后，新的待处理事项会自动集中到这里。",
       pageStatus: "第 {{page}} / {{pageCount}} 页",
+      resultCount: "第 {{start}}–{{end}} 条，共 {{total}} 条",
     },
     bills: {
       promotion: {
