@@ -2839,6 +2839,18 @@
     background: color-mix(in oklab, var(--card) 94%, var(--brand));
   }
 
+  .admin-shell .after-sales-table [data-slot="table-container"] {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+  }
+
+  .admin-shell .after-sales-table [data-slot="table-header"] {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
   .admin-shell [data-slot="table-header"] {
     background: linear-gradient(90deg, color-mix(in oklab, var(--brand) 7%, var(--card)), color-mix(in oklab, var(--chart-2) 4%, var(--card)));
   }
