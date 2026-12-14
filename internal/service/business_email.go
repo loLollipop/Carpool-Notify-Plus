@@ -106,6 +106,9 @@ func (service *SubscriptionService) priceBenefitEmailBatch(previous, updated mod
 }
 
 func (service *SubscriptionService) extensionRevisionEmailBatch(input ReviseCustomerBenefitExtensionInput, result db.ReviseDueExtensionResult, body string, templateErr error) db.BusinessEmailBatch {
+	if result.BusinessType == model.SubscriptionBusinessPlus {
+		return db.BusinessEmailBatch{}
+	}
 	return service.benefitEmailBatchWithTemplate(func() []benefitEmail {
 		kind, benefitType := "customer_benefit_revision", "extension_revision"
 		if input.ExtensionDays == 0 {
@@ -213,6 +216,9 @@ func scheduledPriceBenefitEmail(previous, updated model.Subscription, benefitDat
 func customerBenefitEmail(record model.CustomerBenefit, subscription model.Subscription, previousDueDate string) benefitEmail {
 	message := benefitEmail{subscriptionID: subscription.ID, recipient: subscription.CustomerEmail,
 		data: BusinessEmailTemplateData{BenefitType: record.BenefitType, BenefitDate: record.BenefitDate}}
+	if isPlusSubscription(subscription) {
+		message.recipient = ""
+	}
 	if record.BenefitType == model.CustomerBenefitTypeExtension {
 		message.title = BusinessEmailSubject("customer_benefit_extension")
 		previous, _ := time.ParseInLocation("2006-01-02", previousDueDate, cycle.Location)

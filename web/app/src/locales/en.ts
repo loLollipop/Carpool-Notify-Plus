@@ -718,7 +718,7 @@ export default {
           note: "Internal note (optional)",
           notePlaceholder: "Record delivery channel, conditions, or customer feedback",
           confirm: "Confirm delivered and record",
-          emailNotice: "After saving, an email is queued with the updated due date or discounted price and effective date, usually sent within one minute. Failed sends are retried; customers without an email address are skipped.",
+          emailNotice: "Team customers receive a benefit email, usually within one minute; failed sends are retried and missing addresses are skipped. Contact Plus rental customers on WeChat; no notification is sent to the rented account email.",
         },
       },
       action: {
@@ -1140,6 +1140,14 @@ export default {
       deleteMistaken: "Delete mistaken entry",
     },
     plusRentals: {
+      extensionSummary: "Give “{{name}}” extra days. The current payment date and subsequent billing periods move immediately after saving.",
+      shortExtensionSummary: "Extend the end date of “{{name}}” immediately after saving. Gifted days have no additional rent.",
+      extendEndUntil: "Extend until (rental end date)",
+      currentEndDate: "Current end date: {{date}}",
+      extensionEndPreview: "Rental ends: {{date}} ({{days}} gifted days)",
+      benefitContactNotice: "Contact the customer on WeChat with the new date or discounted price after saving. No customer notification is sent to the rented account email.",
+      editExtensionSummary: "The current gift is {{days}} extra days. Saving updates the rental dates and creates a replacement extension while keeping the original record.",
+      revokeExtensionSummary: "The current gift is {{days}} extra days. Revoking restores the rental dates and keeps the original record without affecting billing or reporting.",
       title: "Plus Rentals",
       desc: "Manage Plus account rentals, charges, costs and renewals without Team owner accounts or seats.",
       newRental: "New rental",

@@ -79,7 +79,9 @@ export function ExtensionRevisionDialog({
           }}
         >
           <p className="text-sm leading-6 text-muted-foreground">
-            {t(`goals.care.extensionRevision.${mode}Summary`, {
+            {t(benefit?.business_type === "plus"
+              ? `plusRentals.${mode}ExtensionSummary`
+              : `goals.care.extensionRevision.${mode}Summary`, {
               days: benefit?.extension_days ?? 0,
             })}
           </p>
@@ -111,6 +113,9 @@ export function ExtensionRevisionDialog({
               onChange={(event) => setReason(event.target.value)}
             />
           </div>
+          {benefit?.business_type === "plus" ? (
+            <p className="text-xs text-muted-foreground">{t("plusRentals.benefitContactNotice")}</p>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}

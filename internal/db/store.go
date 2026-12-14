@@ -2198,12 +2198,12 @@ func updateSubscriptionNextPricesWithTransaction(
 			  AND updated_at = ?
 			  AND deleted_at IS NULL
 			  AND archived_at IS NULL
-			  AND LOWER(TRIM(COALESCE(business_type, 'team'))) = ?
+			  AND LOWER(TRIM(COALESCE(business_type, 'team'))) IN (?, ?)
 			  AND COALESCE(is_resale, 0) = 0
 			  AND price_per_person_cents = ?
 			  AND cron_expr = ?
 			  AND boarded_at = ?
-			  AND seat_id = ?
+			  AND COALESCE(seat_id, 0) = ?
 			  AND next_price_cents IS NULL
 			  AND NOT EXISTS (
 				SELECT 1
@@ -2223,6 +2223,7 @@ func updateSubscriptionNextPricesWithTransaction(
 			subscription.ID,
 			storedUpdatedAt,
 			model.SubscriptionBusinessTeam,
+			model.SubscriptionBusinessPlus,
 			subscription.PricePerPersonCents,
 			subscription.CronExpr,
 			strings.TrimSpace(subscription.BoardedAt),

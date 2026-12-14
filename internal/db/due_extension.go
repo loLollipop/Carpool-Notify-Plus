@@ -338,10 +338,12 @@ func applyDueExtension(
 	}
 	subscription, err := scanSubscription(transaction.QueryRow(`SELECT `+subscriptionSelectColumns+`
 		`+subscriptionFromJoin+` WHERE subscription.id = ? AND subscription.deleted_at IS NULL
-		AND subscription.archived_at IS NULL AND subscription.business_type = 'team'
-		AND subscription.is_resale = 0 AND subscription.seat_id > 0
-		AND account.id IS NOT NULL AND NULLIF(TRIM(COALESCE(account.banned_at, '')), '') IS NULL
+		AND subscription.archived_at IS NULL AND subscription.is_resale = 0
+		AND (subscription.business_type = 'plus' OR (subscription.business_type = 'team'
+		AND subscription.seat_id > 0 AND account.id IS NOT NULL
+		AND NULLIF(TRIM(COALESCE(account.banned_at, '')), '') IS NULL))
 		AND subscription.cancellation_requested_at IS NULL
+		AND COALESCE(subscription.cancellation_case_id, 0) = 0
 		AND NOT EXISTS (SELECT 1 FROM after_sales_cases WHERE subscription_id = subscription.id AND status IN ('pending', 'review'))`, benefit.SubscriptionID))
 	if err != nil {
 		return event, err
@@ -390,6 +392,19 @@ func applyDueExtension(
 	due, err := schedule.FirstUnpaid(now, paid, subscription.DueExtensionUnpaidBaseDate)
 	if err != nil {
 		return event, err
+	}
+	if subscription.BusinessType == model.SubscriptionBusinessPlus {
+		if cycle.IsOneMonthRentalExpression(subscription.CronExpr) {
+			start, parseErr := time.ParseInLocation("2006-01-02", subscription.BoardedAt, cycle.Location)
+			if parseErr != nil {
+				return event, parseErr
+			}
+			due = schedule.EffectiveDue(start.AddDate(0, 0, 30))
+		} else if len(paid) == 0 && subscription.DueExtensionUnpaidBaseDate == "" {
+			if last, found := schedule.LastDue(now); found {
+				due = last
+			}
+		}
 	}
 	previousDate := cycle.FormatDate(due)
 	if expectation != nil && previousDate != strings.TrimSpace(expectation.PreviousEffectiveDueDate) {
@@ -559,6 +574,7 @@ type ReviseDueExtensionResult struct {
 	Replayed             bool
 	// Committed facts for the notification; replays intentionally leave these empty.
 	SubscriptionID   int64
+	BusinessType     string
 	CustomerEmail    string
 	PreviousDays     int
 	PreviousDueDate  string
@@ -793,6 +809,7 @@ func (store *Store) ReviseCustomerBenefitExtension(input ReviseDueExtensionInput
 	result = ReviseDueExtensionResult{
 		ReplacementBenefitID: replacementBenefitID,
 		SubscriptionID:       subscription.ID, CustomerEmail: subscription.CustomerEmail,
+		BusinessType: subscription.BusinessType,
 		PreviousDays: target.ExtensionDays, PreviousDueDate: target.EffectiveDueDate,
 		EffectiveDueDate: cycle.FormatDate(candidateSchedule.EffectiveDue(baseAt)),
 	}

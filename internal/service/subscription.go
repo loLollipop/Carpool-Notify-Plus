@@ -401,7 +401,7 @@ func (service *SubscriptionService) buildViewWithPaidDueDates(
 	_, periodStartPaid := paidDueSet[cycle.FormatDate(periodStart)]
 	if oneMonthRental {
 		displayDue = oneMonthEnd
-	} else if !isPlusSubscription(subscription) {
+	} else if !isPlusSubscription(subscription) || subscription.DueExtensionUnpaidBaseDate != "" {
 		// Team rows use the effective schedule directly. Keeping the legacy
 		// pre-pass here would make a non-midnight cron revisit the paid date at
 		// 00:00 and then at its trigger time, exhausting the bounded search.
@@ -1764,7 +1764,11 @@ func oneMonthRentalPeriod(subscription model.Subscription) (time.Time, time.Time
 		return time.Time{}, time.Time{}, fmt.Errorf("invalid boarded_at: %w", err)
 	}
 	startedAt = cycle.StartOfDay(startedAt)
-	return startedAt, startedAt.AddDate(0, 0, 30), nil
+	schedule, err := subscription.BillingSchedule()
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	return startedAt, schedule.EffectiveDue(startedAt.AddDate(0, 0, 30)), nil
 }
 
 // countedAmountCents is the amount that contributes to dashboard total amount.

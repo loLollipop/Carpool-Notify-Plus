@@ -34,6 +34,8 @@ const (
 )
 
 type CustomerBenefitCandidate struct {
+	BusinessType             string                    `json:"business_type"`
+	ExtensionOnly            bool                      `json:"extension_only"`
 	MinimumCurrentPriceCents int64                     `json:"minimum_current_price_cents"`
 	SubscriptionID           int64                     `json:"subscription_id"`
 	SubscriptionIDs          []int64                   `json:"subscription_ids"`
@@ -61,6 +63,7 @@ type CustomerBenefitCandidate struct {
 
 type CustomerBenefitView struct {
 	model.CustomerBenefit
+	BusinessType        string `json:"business_type"`
 	Outcome             string `json:"outcome"`
 	RenewedSeatCount    int    `json:"renewed_seat_count"`
 	ExpectedSeatCount   int    `json:"expected_seat_count"`
@@ -188,7 +191,7 @@ func (service *SubscriptionService) buildCustomerCare(
 	revisableExtensionBenefitIDs := make(map[int64]struct{}, len(activeSubscriptions))
 	for _, subscription := range activeSubscriptions {
 		activeSubscriptionsByID[subscription.ID] = subscription
-		if subscription.BusinessType == model.SubscriptionBusinessTeam && !subscription.IsResale &&
+		if !subscription.IsResale &&
 			subscription.CancellationRequestedAt == nil && subscription.CancellationCaseID == 0 &&
 			len(subscription.DueExtensions) > 0 {
 			lastExtension := subscription.DueExtensions[len(subscription.DueExtensions)-1]
@@ -211,9 +214,66 @@ func (service *SubscriptionService) buildCustomerCare(
 		revisableExtensionBenefitIDs,
 	)
 	groups := groupCustomerCareCandidates(candidates)
+	// Plus care uses the rental's own ledger. It must not enter Team market
+	// pricing or merge the rented account email into a Team customer identity.
+	for _, subscription := range activeSubscriptions {
+		if !isPlusSubscription(subscription) {
+			continue
+		}
+		paidDates := make([]string, 0)
+		paidCount := 0
+		lastPaid := ""
+		for _, bill := range bills {
+			if bill.SubscriptionID == subscription.ID {
+				paidDates = append(paidDates, bill.DueDate)
+				if _, refunded := refundedBillIDs[bill.ID]; !refunded {
+					paidCount++
+					lastPaid = laterDate(lastPaid, bill.DueDate)
+				}
+			}
+		}
+		view, err := service.buildViewWithPaidDueDates(subscription, service.now(), "", paidDates, nil)
+		if err != nil {
+			return CustomerCareCenter{}, err
+		}
+		monthly := subscription.PricePerPersonCents
+		numerator, denominator := monthlyCycleFactor(subscription, service.now())
+		if denominator > 0 {
+			monthly = monthly * numerator / denominator
+		}
+		member := PricingCandidate{SubscriptionID: subscription.ID, CustomerGroupID: subscription.ID,
+			Name: subscription.Name, CustomerEmail: subscription.CustomerEmail, CustomerWechat: subscription.CustomerWechat,
+			CurrentPriceCents: subscription.PricePerPersonCents, MonthlyRevenueCents: monthly,
+			CustomerGroupMonthlyRevenueCents: monthly, CustomerTier: "mainstay", NextDueDate: view.NextDueDate,
+			RenewalCount: maxInt(paidCount-1, 0), LastPaidDate: lastPaid,
+			RelationshipDays: subscriptionRelationshipDays(subscription, service.now())}
+		if subscription.CancellationRequestedAt != nil || subscription.CancellationCaseID != 0 {
+			member.BlockedCode = "after_sales"
+		}
+		for _, caseItem := range afterSalesCases {
+			if caseItem.SubscriptionID == subscription.ID &&
+				(caseItem.Status == model.AfterSalesStatusPending || caseItem.Status == model.AfterSalesStatusReview) {
+				member.BlockedCode = "after_sales"
+			}
+		}
+		groups = append(groups, customerBenefitGroup{ID: subscription.ID, Members: []PricingCandidate{member}})
+	}
 	careCandidates := make([]CustomerBenefitCandidate, 0, len(groups))
 	for _, group := range groups {
+		groupBusiness := activeSubscriptionsByID[group.Members[0].SubscriptionID].BusinessType
 		groupBenefits := benefitsForCustomerGroup(group, effectiveBenefits)
+		filteredBenefits := make([]model.CustomerBenefit, 0, len(groupBenefits))
+		allSubscriptions := append(append([]model.Subscription(nil), activeSubscriptions...), archivedSubscriptions...)
+		for _, benefit := range groupBenefits {
+			if groupBusiness == model.SubscriptionBusinessPlus {
+				if benefit.SubscriptionID == group.Members[0].SubscriptionID {
+					filteredBenefits = append(filteredBenefits, benefit)
+				}
+			} else if benefitBusinessType(benefit.SubscriptionID, allSubscriptions) != model.SubscriptionBusinessPlus {
+				filteredBenefits = append(filteredBenefits, benefit)
+			}
+		}
+		groupBenefits = filteredBenefits
 		sort.SliceStable(groupBenefits, func(left int, right int) bool {
 			if groupBenefits[left].BenefitDate != groupBenefits[right].BenefitDate {
 				return groupBenefits[left].BenefitDate > groupBenefits[right].BenefitDate
@@ -221,6 +281,8 @@ func (service *SubscriptionService) buildCustomerCare(
 			return groupBenefits[left].ID > groupBenefits[right].ID
 		})
 		candidate := buildCustomerBenefitCandidate(group, groupBenefits, service.now())
+		candidate.BusinessType = activeSubscriptionsByID[candidate.SubscriptionID].BusinessType
+		candidate.ExtensionOnly = isOneMonthRental(activeSubscriptionsByID[candidate.SubscriptionID])
 		for _, member := range group.Members {
 			subscription, exists := activeSubscriptionsByID[member.SubscriptionID]
 			if !exists {
@@ -643,6 +705,7 @@ func buildCustomerBenefitViews(
 		_, extensionRevisable := revisableExtensionBenefitIDs[benefit.ID]
 		views = append(views, CustomerBenefitView{
 			CustomerBenefit:     benefit,
+			BusinessType:        benefitBusinessType(benefit.SubscriptionID, allSubscriptions),
 			Outcome:             outcome.Status,
 			RenewedSeatCount:    outcome.RenewedSeatCount,
 			ExpectedSeatCount:   outcome.ExpectedSeatCount,
@@ -651,6 +714,15 @@ func buildCustomerBenefitViews(
 		})
 	}
 	return views
+}
+
+func benefitBusinessType(subscriptionID int64, subscriptions []model.Subscription) string {
+	for _, subscription := range subscriptions {
+		if subscription.ID == subscriptionID && isPlusSubscription(subscription) {
+			return model.SubscriptionBusinessPlus
+		}
+	}
+	return model.SubscriptionBusinessTeam
 }
 
 type customerBenefitOutcomeResult struct {
@@ -1306,19 +1378,6 @@ func (service *SubscriptionService) RecordCustomerBenefits(
 			candidatesByID[subscriptionID] = candidate
 		}
 	}
-	pricingCandidateByID := make(map[int64]PricingCandidate, len(pricingCandidates))
-	latestDueByCustomerGroup := make(map[int64]string)
-	for _, pricingCandidate := range pricingCandidates {
-		pricingCandidateByID[pricingCandidate.SubscriptionID] = pricingCandidate
-		groupID := pricingCandidate.CustomerGroupID
-		if groupID <= 0 {
-			groupID = pricingCandidate.SubscriptionID
-		}
-		latestDueByCustomerGroup[groupID] = laterDate(
-			latestDueByCustomerGroup[groupID],
-			pricingCandidate.NextDueDate,
-		)
-	}
 
 	createdAt := service.now().UTC()
 	bills, err := service.Store.ListBills()
@@ -1359,6 +1418,9 @@ func (service *SubscriptionService) RecordCustomerBenefits(
 		priceBeforeCents := int64(0)
 		priceAfterCents := int64(0)
 		if schedulePriceDiscount {
+			if isOneMonthRental(subscription) {
+				return 0, fmt.Errorf("单月短租没有续租账期，仅支持赠送延期福利")
+			}
 			if priceDiscountCents >= subscription.PricePerPersonCents {
 				return 0, fmt.Errorf("每期优惠金额必须小于每个所选订阅的当前价格")
 			}
@@ -1383,11 +1445,8 @@ func (service *SubscriptionService) RecordCustomerBenefits(
 		}
 		outcomeDueDate := candidate.NextDueDate
 		observations := make([]model.CustomerBenefitObservation, 0, len(candidate.SubscriptionIDs))
-		for _, memberID := range candidate.SubscriptionIDs {
-			memberCandidate, exists := pricingCandidateByID[memberID]
-			if !exists {
-				return 0, fmt.Errorf("所选客户席位已变化，请刷新后重试")
-			}
+		for _, review := range candidate.ExtensionReviewSnapshots {
+			memberID := review.SubscriptionID
 			member, getErr := service.Store.GetSubscription(memberID)
 			if getErr != nil {
 				return 0, getErr
@@ -1396,18 +1455,12 @@ func (service *SubscriptionService) RecordCustomerBenefits(
 			if scheduleErr != nil {
 				return 0, scheduleErr
 			}
-			baseDate, baseErr := schedule.BaseDueDate(memberCandidate.NextDueDate)
+			baseDate, baseErr := schedule.BaseDueDate(review.ExpectedDueDate)
 			if baseErr != nil {
 				return 0, baseErr
 			}
-			observations = append(observations, model.CustomerBenefitObservation{SubscriptionID: memberID, DueDate: memberCandidate.NextDueDate, BaseDueDate: baseDate, LastBillID: lastBillBySubscription[memberID]})
-		}
-		if pricingCandidate, found := pricingCandidateByID[subscriptionID]; found {
-			groupID := pricingCandidate.CustomerGroupID
-			if groupID <= 0 {
-				groupID = pricingCandidate.SubscriptionID
-			}
-			outcomeDueDate = laterDate(outcomeDueDate, latestDueByCustomerGroup[groupID])
+			observations = append(observations, model.CustomerBenefitObservation{SubscriptionID: memberID, DueDate: review.ExpectedDueDate, BaseDueDate: baseDate, LastBillID: lastBillBySubscription[memberID]})
+			outcomeDueDate = laterDate(outcomeDueDate, review.ExpectedDueDate)
 		}
 		records = append(records, model.CustomerBenefit{
 			ObservationSeats:          observations,
@@ -1534,19 +1587,11 @@ func (service *SubscriptionService) validateExtensionReviewSnapshots(
 		if err != nil || !subscription.UpdatedAt.Equal(expectation.UpdatedAt) {
 			return nil, fmt.Errorf("所选客户账期已变化，请刷新后重试: %w", db.ErrSubscriptionStateChanged)
 		}
-		schedule, err := subscription.BillingSchedule()
+		view, err := service.buildViewWithPaidDueDates(subscription, service.now(), "", paidDatesBySubscriptionID[subscriptionID], nil)
 		if err != nil {
 			return nil, err
 		}
-		dueDate, err := schedule.FirstUnpaid(
-			service.now(),
-			paidDatesBySubscriptionID[subscriptionID],
-			subscription.DueExtensionUnpaidBaseDate,
-		)
-		if err != nil {
-			return nil, err
-		}
-		if cycle.FormatDate(dueDate) != expectation.PreviousEffectiveDueDate {
+		if view.NextDueDate != expectation.PreviousEffectiveDueDate {
 			return nil, fmt.Errorf("所选客户账期已变化，请刷新后重试: %w", db.ErrSubscriptionStateChanged)
 		}
 		expectations = append(expectations, expectation)

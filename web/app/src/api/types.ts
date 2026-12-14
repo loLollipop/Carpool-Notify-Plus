@@ -1051,6 +1051,8 @@ export type CustomerBenefitType =
   | "manual"
 
 export interface CustomerBenefitCandidate {
+  business_type: SubscriptionBusinessType
+  extension_only: boolean
   subscription_id: number
   subscription_ids?: number[] | null
   customer_email: string
@@ -1093,6 +1095,7 @@ export interface ExtensionReviewSnapshot {
 }
 
 export interface CustomerBenefitView {
+  business_type: SubscriptionBusinessType
   id: number
   batch_id: string
   subscription_id: number

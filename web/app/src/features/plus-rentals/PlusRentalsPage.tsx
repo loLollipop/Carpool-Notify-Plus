@@ -9,6 +9,8 @@ import {
   ChevronRight,
   CircleDollarSign,
   Clock3,
+  Gift,
+  History,
   Mail,
   Pencil,
   Receipt,
@@ -21,7 +23,7 @@ import {
 
 import { archiveSubscription, completeOneMonthRental } from "@/api/endpoints"
 import { useAppMutation } from "@/api/mutations"
-import { useSubscriptions } from "@/api/queries"
+import { useGoals, useSubscriptions } from "@/api/queries"
 import type { SubscriptionView } from "@/api/types"
 import { AmountPrivacyToggle } from "@/components/amount-privacy-toggle"
 import { ConfirmDialog } from "@/components/confirm-dialog"
@@ -54,6 +56,8 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DuePaidDialog, type DuePaidTarget } from "@/features/calendar/DuePaidDialog"
+import { CustomerBenefitDialog } from "@/features/goals/CustomerBenefitDialog"
+import { CustomerBenefitHistoryDialog } from "@/features/goals/CustomerBenefitHistoryDialog"
 import { useAmountPrivacy } from "@/hooks/use-amount-privacy"
 import { maskAmount, maskValue } from "@/lib/amount-privacy"
 import { cn, compareISODateStrings } from "@/lib/utils"
@@ -108,6 +112,7 @@ function RentalCard({
   amountsHidden,
   onEdit,
   onRenew,
+  onBenefit,
   onArchive,
   onComplete,
   onGoAfterSales,
@@ -117,6 +122,7 @@ function RentalCard({
   amountsHidden: boolean
   onEdit: (view: SubscriptionView) => void
   onRenew: (view: SubscriptionView) => void
+  onBenefit: (view: SubscriptionView) => void
   onArchive: (view: SubscriptionView) => void
   onComplete: (view: SubscriptionView) => void
   onGoAfterSales: (caseId: number) => void
@@ -138,9 +144,9 @@ function RentalCard({
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/45 to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
       <div className="p-5">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-base font-semibold">{subscription.name}</h2>
+          <div className="min-w-0 flex-1">
+            <div className="flex h-8 min-w-0 items-center gap-2">
+              <h2 className="truncate text-base font-semibold" title={subscription.name}>{subscription.name}</h2>
               {!oneMonthRental && view.current_period_paid ? (
                 <DueStatusBadge
                   paid
@@ -153,19 +159,21 @@ function RentalCard({
                   {t("plusRentals.oneMonthBadge")}
                 </Badge>
               ) : null}
-              {view.next_price_yuan ? (
-                <Badge variant="outline" className="shrink-0 border-gold/25 bg-gold/[0.07] text-gold">
-                  {t("cards.nextPrice", {
-                    price: maskAmount(amountsHidden, `¥${view.next_price_yuan}`),
-                  })}
-                </Badge>
-              ) : null}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t("plusRentals.startedLabel", { date: view.boarded_at })}
-            </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {!archived && !cancellationPending ? (
+              <Button
+                variant="outline"
+                size="icon-sm"
+                className="border-gold/25 bg-gold/[0.08] text-gold shadow-sm hover:bg-gold/[0.16] hover:text-gold"
+                aria-label={t("cards.giveBenefit")}
+                title={t("cards.giveBenefit")}
+                onClick={() => onBenefit(view)}
+              >
+                <Gift aria-hidden="true" />
+              </Button>
+            ) : null}
             {archived ? (
               <Badge variant="outline" className="shrink-0 text-muted-foreground">
                 <Archive className="size-3" />
@@ -183,6 +191,28 @@ function RentalCard({
               />
             )}
           </div>
+        </div>
+        <div className="mt-1 flex h-6 min-w-0 items-center justify-between gap-2">
+          <p className="truncate text-xs text-muted-foreground">
+            {t("plusRentals.startedLabel", { date: view.boarded_at })}
+          </p>
+          {view.next_price_yuan ? (
+            <Badge
+              variant="outline"
+              className="max-w-[55%] border-gold/25 bg-gold/[0.07] text-gold"
+              title={t("plusRentals.nextPriceEffective", {
+                current: maskAmount(amountsHidden, view.price_yuan),
+                next: maskAmount(amountsHidden, view.next_price_yuan),
+                date: view.next_price_effective_due_date,
+              })}
+            >
+              <span className="truncate">
+                {t("cards.nextPrice", {
+                  price: maskAmount(amountsHidden, `¥${view.next_price_yuan}`),
+                })}
+              </span>
+            </Badge>
+          ) : null}
         </div>
 
         <div className="mt-4 grid gap-2">
@@ -362,6 +392,9 @@ export function PlusRentalsPage() {
   const [search, setSearch] = React.useState(() => searchParams.get("q") ?? "")
   const [page, setPage] = React.useState(1)
   const [renewTarget, setRenewTarget] = React.useState<DuePaidTarget | null>(null)
+  const [benefitTarget, setBenefitTarget] = React.useState<SubscriptionView | null>(null)
+  const [historyOpen, setHistoryOpen] = React.useState(false)
+  const goalsQuery = useGoals({ enabled: historyOpen })
   const [archiveTarget, setArchiveTarget] = React.useState<SubscriptionView | null>(null)
   const [completeTarget, setCompleteTarget] = React.useState<SubscriptionView | null>(null)
   const [statDetail, setStatDetail] = React.useState<StatDetailState | null>(null)
@@ -509,6 +542,12 @@ export function PlusRentalsPage() {
       <PageHeader
         title={t("plusRentals.title")}
         titleAccessory={<AmountPrivacyToggle amountsHidden={amountsHidden} onToggle={toggleAmounts} />}
+        actions={
+          <Button variant="outline" onClick={() => setHistoryOpen(true)}>
+            <History data-slot="icon" />
+            {t("goals.care.historyTitle")}
+          </Button>
+        }
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -608,6 +647,7 @@ export function PlusRentalsPage() {
                 archived={view.subscription.archived_at !== null}
                 amountsHidden={amountsHidden}
                 onEdit={openEdit}
+                onBenefit={setBenefitTarget}
                 onRenew={(item) =>
                   setRenewTarget({
                     subscriptionId: item.subscription.id,
@@ -658,6 +698,31 @@ export function PlusRentalsPage() {
       )}
 
       <PlusRentalDialog open={dialogOpen} onOpenChange={setDialogVisibility} prefill={editing} />
+      <CustomerBenefitDialog
+        open={benefitTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setBenefitTarget(null)
+        }}
+        businessType="plus"
+        extensionOnly={benefitTarget ? isOneMonthRentalCron(benefitTarget.subscription.cron_expr) : false}
+        subscriptionIds={benefitTarget ? [benefitTarget.subscription.id] : []}
+        targetLabel={benefitTarget?.subscription.name}
+        currentPriceCents={benefitTarget?.subscription.price_per_person_cents}
+        extensionReviewSnapshots={benefitTarget ? [{
+          subscription_id: benefitTarget.subscription.id,
+          expected_updated_at: benefitTarget.subscription.updated_at,
+          expected_due_date: benefitTarget.next_due_date,
+        }] : []}
+      />
+      <CustomerBenefitHistoryDialog
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        history={(goalsQuery.data?.customer_care.history ?? []).filter((benefit) => benefit.business_type === "plus")}
+        amountsHidden={amountsHidden}
+        loading={goalsQuery.isPending}
+        error={goalsQuery.isError}
+        onRetry={() => { void goalsQuery.refetch() }}
+      />
       <StatDetailDialog
         open={statDetail !== null}
         onOpenChange={(open) => {
