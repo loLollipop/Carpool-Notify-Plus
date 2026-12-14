@@ -398,7 +398,7 @@ func syncPriceDiscountBenefitWithTransaction(
 	); err != nil {
 		return err
 	}
-	if businessType != model.SubscriptionBusinessTeam || isResale {
+	if (businessType != model.SubscriptionBusinessTeam && businessType != model.SubscriptionBusinessPlus) || isResale {
 		return nil
 	}
 	if occurredAt.IsZero() {
@@ -463,7 +463,7 @@ func syncPriceDiscountBenefitWithTransaction(
 			OR (? <> '' AND LOWER(TRIM(COALESCE(customer_email, ''))) = ?)
 			OR (? <> '' AND LOWER(TRIM(COALESCE(customer_wechat, ''))) = ?)
 		  )`,
-		model.SubscriptionBusinessTeam,
+		businessType,
 		subscriptionID,
 		emailIdentity,
 		emailIdentity,

@@ -6,6 +6,7 @@ import { recordGoalCustomerBenefits } from "@/api/endpoints"
 import { useAppMutation } from "@/api/mutations"
 import type {
   CustomerBenefitType,
+  SubscriptionBusinessType,
   ExtensionReviewSnapshot,
   RecordCustomerBenefitsInput,
 } from "@/api/types"
@@ -39,6 +40,8 @@ type CustomerBenefitDialogProps = {
   targetLabel?: string
   currentPriceCents?: number
   extensionReviewSnapshots: ExtensionReviewSnapshot[]
+  businessType?: SubscriptionBusinessType
+  extensionOnly?: boolean
   onSuccess?: () => void
 }
 
@@ -84,6 +87,8 @@ function CustomerBenefitForm({
   targetLabel,
   currentPriceCents,
   extensionReviewSnapshots,
+  businessType = "team",
+  extensionOnly = false,
   onSuccess,
 }: Omit<CustomerBenefitDialogProps, "open">) {
   const { t } = useTranslation()
@@ -91,7 +96,7 @@ function CustomerBenefitForm({
   const [operationKey] = React.useState(createBenefitOperationKey)
   const [reviewedSubscriptionIds] = React.useState(subscriptionIds)
   const [reviewSnapshots] = React.useState(extensionReviewSnapshots)
-  const initialBenefitType = supportedBenefitType(suggestedType)
+  const initialBenefitType = extensionOnly ? "extension" : supportedBenefitType(suggestedType)
   const [benefitType, setBenefitType] = React.useState<SupportedBenefitType>(initialBenefitType)
   const [extensionUntil, setExtensionUntil] = React.useState("")
   const [extensionDateTouched, setExtensionDateTouched] = React.useState(false)
@@ -116,7 +121,9 @@ function CustomerBenefitForm({
   const summaryKey = targetLabel && reviewedSubscriptionIds.length === 1
     ? `goals.care.dialog.singleSummary.${benefitType}`
     : `goals.care.dialog.summary.${benefitType}`
-  const summary = t(summaryKey, { name: targetLabel, count: reviewedSubscriptionIds.length })
+  const summary = businessType === "plus" && benefitType === "extension"
+    ? t(extensionOnly ? "plusRentals.shortExtensionSummary" : "plusRentals.extensionSummary", { name: targetLabel })
+    : t(summaryKey, { name: targetLabel, count: reviewedSubscriptionIds.length })
   const dateRange = extensionDateRange(reviewSnapshots.map((snapshot) => snapshot.expected_due_date))
   const extensionLengths = reviewSnapshots.map((snapshot) => extensionDaysUntil(snapshot.expected_due_date, extensionUntil))
   const hasValidExtensionDate = dateRange !== null
@@ -189,7 +196,7 @@ function CustomerBenefitForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(["extension", "price_discount"] as SupportedBenefitType[]).map((type) => (
+                  {((extensionOnly ? ["extension"] : ["extension", "price_discount"]) as SupportedBenefitType[]).map((type) => (
                     <SelectItem key={type} value={type}>
                       {t(`goals.care.benefitType.${type}`)}
                     </SelectItem>
@@ -212,7 +219,7 @@ function CustomerBenefitForm({
           {benefitType === "extension" ? (
             <div className="grid gap-2">
               <Label htmlFor={`${fieldID}-extension-until`}>
-                {t("goals.care.dialog.extensionUntil")}
+                {t(extensionOnly ? "plusRentals.extendEndUntil" : "goals.care.dialog.extensionUntil")}
               </Label>
               <Input
                 id={`${fieldID}-extension-until`}
@@ -232,7 +239,7 @@ function CustomerBenefitForm({
               {dateRange ? (
                 <p className="text-xs text-muted-foreground">
                   {dateRange.earliestDue === dateRange.latestDue
-                    ? t("goals.care.dialog.currentDueDate", { date: dateRange.earliestDue })
+                    ? t(extensionOnly ? "plusRentals.currentEndDate" : "goals.care.dialog.currentDueDate", { date: dateRange.earliestDue })
                     : t("goals.care.dialog.currentDueRange", { from: dateRange.earliestDue, to: dateRange.latestDue })}
                 </p>
               ) : null}
@@ -247,7 +254,9 @@ function CustomerBenefitForm({
                   : extensionDateTouched && !hasValidExtensionDate
                     ? t("goals.care.dialog.extensionDateError", { min: dateRange.min, max: dateRange.max })
                     : hasValidExtensionDate
-                      ? Math.min(...days) === Math.max(...days)
+                      ? extensionOnly
+                        ? t("plusRentals.extensionEndPreview", { date: extensionUntil, days: days[0] })
+                        : Math.min(...days) === Math.max(...days)
                         ? t("goals.care.dialog.extensionDatePreview", { date: extensionUntil, days: days[0] })
                         : t("goals.care.dialog.extensionDateRangePreview", { date: extensionUntil, min: Math.min(...days), max: Math.max(...days) })
                       : t("goals.care.dialog.extensionDateHint")}
@@ -346,7 +355,7 @@ function CustomerBenefitForm({
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            {t("goals.care.dialog.emailNotice")}
+            {t(businessType === "plus" ? "plusRentals.benefitContactNotice" : "goals.care.dialog.emailNotice")}
           </p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
@@ -378,6 +387,8 @@ export function CustomerBenefitDialog({
   targetLabel,
   currentPriceCents,
   extensionReviewSnapshots,
+  businessType,
+  extensionOnly,
   onSuccess,
 }: CustomerBenefitDialogProps) {
   return (
@@ -390,6 +401,8 @@ export function CustomerBenefitDialog({
           targetLabel={targetLabel}
           currentPriceCents={currentPriceCents}
           extensionReviewSnapshots={extensionReviewSnapshots}
+          businessType={businessType}
+          extensionOnly={extensionOnly}
           onSuccess={onSuccess}
         />
       ) : null}

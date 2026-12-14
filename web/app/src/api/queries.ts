@@ -162,8 +162,8 @@ export function useOperationsOverview() {
   })
 }
 
-export function useGoals() {
-  return useQuery({ queryKey: queryKeys.goals, queryFn: fetchGoals })
+export function useGoals({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: queryKeys.goals, queryFn: fetchGoals, enabled })
 }
 
 export function useSubscriptions({

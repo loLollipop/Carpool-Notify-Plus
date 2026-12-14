@@ -326,15 +326,18 @@ func createCustomerBenefitsWithTransaction(
 			)
 			SELECT ?, subscription.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 			FROM subscriptions AS subscription
-			JOIN seats AS seat ON seat.id = subscription.seat_id
-			JOIN accounts AS account ON account.id = seat.account_id
+			LEFT JOIN seats AS seat ON seat.id = subscription.seat_id
+			LEFT JOIN accounts AS account ON account.id = seat.account_id
 			WHERE subscription.id = ?
 			  AND subscription.deleted_at IS NULL
 			  AND subscription.archived_at IS NULL
-			  AND LOWER(TRIM(COALESCE(subscription.business_type, 'team'))) = ?
-			  AND subscription.seat_id > 0
+			  AND (LOWER(TRIM(subscription.business_type)) = 'plus' OR (
+			    LOWER(TRIM(COALESCE(subscription.business_type, 'team'))) = ?
+			    AND subscription.seat_id > 0 AND account.id IS NOT NULL
+			    AND NULLIF(TRIM(COALESCE(account.banned_at, '')), '') IS NULL))
 			  AND COALESCE(subscription.is_resale, 0) = 0
-			  AND NULLIF(TRIM(COALESCE(account.banned_at, '')), '') IS NULL
+			  AND subscription.cancellation_requested_at IS NULL
+			  AND COALESCE(subscription.cancellation_case_id, 0) = 0
 			  AND subscription.price_per_person_cents = ?
 			  AND NOT EXISTS (
 				SELECT 1 FROM after_sales_cases

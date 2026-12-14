@@ -716,7 +716,7 @@ export default {
           note: "内部备注（可选）",
           notePlaceholder: "记录发放渠道、使用条件或客户反馈",
           confirm: "确认已发并登记",
-          emailNotice: "保存成功后会安排邮件通知客户，说明延期后的到期日或优惠价格及生效日期，通常一分钟内发送；发送失败会自动重试，未填写客户邮箱时跳过。",
+          emailNotice: "保存后会向 Team 客户发送福利邮件，通常一分钟内送达，失败自动重试；未填写邮箱时跳过。Plus 出租请通过微信告知客户，出租账号邮箱不接收通知。",
         },
       },
       action: {
@@ -1138,6 +1138,14 @@ export default {
       deleteMistaken: "删除误登记",
     },
     plusRentals: {
+      extensionSummary: "将为「{{name}}」赠送延期，延后当前收租日期和后续账期，保存后立即生效。",
+      shortExtensionSummary: "将为「{{name}}」延长单月短租的结束日期，保存后立即生效；赠送天数不收取额外租金。",
+      extendEndUntil: "延期至（出租结束日期）",
+      currentEndDate: "当前结束日期：{{date}}",
+      extensionEndPreview: "出租结束：{{date}}（赠送 {{days}} 天）",
+      benefitContactNotice: "保存后请通过微信告知客户新的日期或优惠价格。出租账号邮箱不接收客户通知。",
+      editExtensionSummary: "当前赠送延期 {{days}} 天。修改后将更新出租日期，保留原记录，并生成新的活动延期记录。",
+      revokeExtensionSummary: "当前赠送延期 {{days}} 天。撤回后将恢复出租日期，原记录保留，但不再影响账期和统计。",
       title: "Plus 出租",
       desc: "独立管理 Plus 账号出租、租金成本与到期续租，不占用 Team 母号或席位。",
       newRental: "新建出租",
