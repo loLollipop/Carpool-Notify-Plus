@@ -2755,18 +2755,35 @@ func (service *SubscriptionService) nextDueForTemplate(subscription model.Subscr
 	return schedule.NextDue(service.now()), nil
 }
 
-// manualCustomerEmailDueDate targets an already scheduled price change when
-// the operator explicitly previews or sends an email. Automatic reminders
-// continue to pass their own occurrence date, so an earlier unchanged billing
-// period still receives the regular renewal template.
+// manualCustomerEmailDueDate gives a due or overdue payment priority over a
+// future price change. An upcoming reminder can still announce an arranged price.
 func (service *SubscriptionService) manualCustomerEmailDueDate(subscription model.Subscription) (time.Time, error) {
+	if isPlusSubscription(subscription) {
+		return service.nextDueForTemplate(subscription)
+	}
+	schedule, err := subscription.BillingSchedule()
+	if err != nil {
+		return time.Time{}, err
+	}
+	paidDueDates, err := service.Store.ListPaidDueDatesForSubscription(subscription.ID)
+	if err != nil {
+		return time.Time{}, err
+	}
+	now := service.now()
+	dueAt, err := schedule.FirstUnpaid(now, paidDueDates, subscription.DueExtensionUnpaidBaseDate)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if cycle.DaysRemaining(dueAt, now) <= 0 {
+		return dueAt, nil
+	}
 	if subscription.NextPriceCents != nil {
 		effectiveDueDate := strings.TrimSpace(subscription.NextPriceEffectiveDueDate)
 		if effectiveDueDate != "" {
 			return parseTemplateDueDate(effectiveDueDate)
 		}
 	}
-	return service.nextDueForTemplate(subscription)
+	return dueAt, nil
 }
 
 // manualCustomerEmailContent is the single source of truth shared by preview

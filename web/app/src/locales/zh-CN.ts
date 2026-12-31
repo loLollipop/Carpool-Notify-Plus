@@ -1328,7 +1328,7 @@ export default {
       sendFailed: "发送失败",
       sent: "提醒已发送",
       scheduledPrice:
-        "本次提醒已按调价后的 ¥{{next}} 生成（当前 ¥{{current}}，{{date}} 起生效）。",
+        "已安排从 {{date}} 起将每期价格由 ¥{{current}} 调整为 ¥{{next}}。",
     },
     confirms: {
       naturalEndTitle: "确认到期结束？",
