@@ -1331,7 +1331,7 @@ export default {
       sendFailed: "Failed to send",
       sent: "Reminder sent",
       scheduledPrice:
-        "This reminder uses the scheduled ¥{{next}} price (currently ¥{{current}}, effective {{date}}).",
+        "The price per period is scheduled to change from ¥{{current}} to ¥{{next}} on {{date}}.",
     },
     confirms: {
       naturalEndTitle: "Confirm natural expiry?",
