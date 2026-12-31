@@ -62,7 +62,8 @@ func TestCalendarActivityIncludesCreatedRenewedAndArchivedSubscriptions(t *testi
 	if err != nil || len(view.Activity) != 4 {
 		t.Fatalf("cancelled payment remains in activity: %d, %v", len(view.Activity), err)
 	}
-	previous, err := svc.CalendarMonth(now.AddDate(0, -1, 0))
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, cycle.Location)
+	previous, err := svc.CalendarMonth(monthStart.AddDate(0, -1, 0))
 	if err != nil || len(previous.Activity) != 0 {
 		t.Fatalf("archive leaked into other month: %d, %v", len(previous.Activity), err)
 	}
